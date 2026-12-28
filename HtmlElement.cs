@@ -44,12 +44,11 @@ public class HtmlElement
             child.Parent = null;
     }
 
-    // צאצאים בלבד (לא כולל this) - BFS עם תור, ללא רקורסיה
+    // כל העץ מהאלמנט הזה ומטה, כולל this - BFS עם תור, ללא רקורסיה
     public IEnumerable<HtmlElement> Descendants()
     {
         var queue = new Queue<HtmlElement>();
-        foreach (var child in Children)
-            queue.Enqueue(child);
+        queue.Enqueue(this);
 
         while (queue.Count > 0)
         {
@@ -81,7 +80,6 @@ public class HtmlElement
 
     private static void FindBySelectorRecursive(HtmlElement element, Selector selector, HashSet<HtmlElement> results)
     {
-        // צאצאים בלבד - לא כולל האלמנט עצמו
         var matched = element.Descendants().Where(selector.IsMatch).ToList();
 
         if (selector.Child == null)
