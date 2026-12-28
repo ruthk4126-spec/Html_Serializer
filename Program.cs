@@ -9,11 +9,17 @@ var cleanHtml = new Regex(@"\s+").Replace(html, " ");
 // הסרת הערות HTML - אחרת שאריות שלהן דולפות ל-InnerHtml
 cleanHtml = Regex.Replace(cleanHtml, "<!--.*?-->", " ", RegexOptions.Singleline);
 
-// הסרת תוכן script/style לפני הפיצול - אחרת '<' שבתוכם שובר את המבנה
-cleanHtml = Regex.Replace(cleanHtml, @"<script\b[^>]*>.*?</script>", "<script></script>",
+// שמירת תוכן script/style/textarea/title לפני הפיצול - אחרת '<' שבתוכם שובר את המבנה
+var rawBlocks = new Dictionary<string, string>();
+var rawRegex = new Regex(@"<(script|style|textarea|title)\b([^>]*)>(.*?)</\1\s*>",
     RegexOptions.IgnoreCase | RegexOptions.Singleline);
-cleanHtml = Regex.Replace(cleanHtml, @"<style\b[^>]*>.*?</style>", "<style></style>",
-    RegexOptions.IgnoreCase | RegexOptions.Singleline);
+
+cleanHtml = rawRegex.Replace(cleanHtml, m =>
+{
+    var key = $"@@RAW{rawBlocks.Count}@@";
+    rawBlocks[key] = m.Groups[3].Value;
+    return $"<{m.Groups[1].Value}{m.Groups[2].Value}>{key}</{m.Groups[1].Value}>";
+});
 
 var htmlLines = new Regex("<(.*?)>").Split(cleanHtml).Where(s => s.Length > 0).ToList();
 
@@ -86,6 +92,13 @@ foreach (var line in htmlLines)
         continue;
 
     current = element;
+}
+
+// החזרת התוכן הגולמי של script/style/textarea/title למקומו
+foreach (var el in root.Descendants())
+{
+    if (!string.IsNullOrEmpty(el.InnerHtml) && rawBlocks.TryGetValue(el.InnerHtml.Trim(), out var raw))
+        el.InnerHtml = raw;
 }
 
 Console.WriteLine(root.ToString());
