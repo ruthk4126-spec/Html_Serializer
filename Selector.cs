@@ -19,24 +19,20 @@ public class Selector
         child.Parent = this;
     }
 
-    /// <summary>
-    /// ממיר מחרוזת שאילתה (למשל "div #main .item") לעץ סלקטורים.
-    /// מחזיר את הסלקטור הראשון - לא עטיפה ריקה.
-    /// </summary>
+   
     public static Selector Parse(string query)
     {
         if (string.IsNullOrWhiteSpace(query))
             throw new ArgumentException("שאילתה ריקה", nameof(query));
 
         var parts = query.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        Selector? first = null;
-        Selector? current = null;
+        var root = new Selector();
+        var current = root;
 
         foreach (var part in parts)
         {
             var selector = new Selector();
 
-            // פיצול לפי # ו-. תוך שמירת המפריד
             var pieces = Regex.Split(part, "(?=[#.])").Where(p => p.Length > 0);
 
             foreach (var piece in pieces)
@@ -57,19 +53,11 @@ public class Selector
                 }
             }
 
-            if (current == null)
-            {
-                first = selector;
-                current = selector;
-            }
-            else
-            {
-                current.AddChild(selector);
-                current = selector;
-            }
+            current.AddChild(selector);
+            current = selector;
         }
 
-        return first!;
+        return root;
     }
 
     public bool IsMatch(HtmlElement element)
