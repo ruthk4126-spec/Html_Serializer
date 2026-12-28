@@ -6,6 +6,9 @@ var html = await Load("https://example.com");
 // ==== פיצול לחלקים ====
 var cleanHtml = new Regex(@"\s+").Replace(html, " ");
 
+// הסרת הערות HTML - אחרת שאריות שלהן דולפות ל-InnerHtml
+cleanHtml = Regex.Replace(cleanHtml, "<!--.*?-->", " ", RegexOptions.Singleline);
+
 // הסרת תוכן script/style לפני הפיצול - אחרת '<' שבתוכם שובר את המבנה
 cleanHtml = Regex.Replace(cleanHtml, @"<script\b[^>]*>.*?</script>", "<script></script>",
     RegexOptions.IgnoreCase | RegexOptions.Singleline);
