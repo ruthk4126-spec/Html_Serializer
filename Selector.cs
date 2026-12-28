@@ -1,4 +1,7 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.RegularExpressions;
 
 public class Selector
 {
@@ -12,63 +15,77 @@ public class Selector
     public void AddChild(Selector child)
     {
         if (child == null) return;
-
         Child = child;
         child.Parent = this;
     }
+
+    /// <summary>
+    /// ממיר מחרוזת שאילתה (למשל "div #main .item") לעץ סלקטורים.
+    /// מחזיר את הסלקטור הראשון - לא עטיפה ריקה.
+    /// </summary>
     public static Selector Parse(string query)
     {
-        var root = new Selector();
-        var current = new Selector();
-        root.AddChild(current);
+        if (string.IsNullOrWhiteSpace(query))
+            throw new ArgumentException("שאילתה ריקה", nameof(query));
 
         var parts = query.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        Selector? first = null;
+        Selector? current = null;
 
-        for (int i = 0; i < parts.Length; i++)
+        foreach (var part in parts)
         {
-            var pieces = System.Text.RegularExpressions.Regex
-                .Split(parts[i], "(?=[#.])")
-                .Where(p => p.Length > 0);
+            var selector = new Selector();
+
+            // פיצול לפי # ו-. תוך שמירת המפריד
+            var pieces = Regex.Split(part, "(?=[#.])").Where(p => p.Length > 0);
 
             foreach (var piece in pieces)
             {
                 if (piece.StartsWith("#"))
-                    current.Id = piece.Substring(1);
+                {
+                    var id = piece.Substring(1);
+                    if (id.Length > 0) selector.Id = id;
+                }
                 else if (piece.StartsWith("."))
-                    current.Classes.Add(piece.Substring(1));
-                else if (HtmlHelper.Instance.AllTags.Contains(piece))
-                    current.TagName = piece;
+                {
+                    var cls = piece.Substring(1);
+                    if (cls.Length > 0) selector.Classes.Add(cls);
+                }
+                else if (HtmlHelper.Instance.IsTag(piece))
+                {
+                    selector.TagName = piece;
+                }
             }
 
-            // רק אם יש עוד שלב — יוצרים בן חדש
-            if (i < parts.Length - 1)
+            if (current == null)
             {
-                var next = new Selector();
-                current.AddChild(next);
-                current = next;
+                first = selector;
+                current = selector;
+            }
+            else
+            {
+                current.AddChild(selector);
+                current = selector;
             }
         }
 
-        return root;
+        return first!;
     }
+
     public bool IsMatch(HtmlElement element)
     {
-        if (TagName != null && element.Name != TagName)
+        if (TagName != null && !string.Equals(element.Name, TagName, StringComparison.OrdinalIgnoreCase))
             return false;
 
-        if (Id != null && element.Id != Id)
+        if (Id != null && !string.Equals(element.Id, Id, StringComparison.Ordinal))
             return false;
 
         foreach (var className in Classes)
         {
-            if (!element.Classes.Contains(className))
+            if (!element.Classes.Contains(className, StringComparer.Ordinal))
                 return false;
         }
 
         return true;
     }
-    
-    
-
-    
-    }
+}

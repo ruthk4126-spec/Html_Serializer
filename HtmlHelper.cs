@@ -1,28 +1,29 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text.Json;
 
 public class HtmlHelper
 {
-    private static readonly HtmlHelper _instance = new HtmlHelper();
-    public static HtmlHelper Instance => _instance;
+    private static readonly Lazy<HtmlHelper> _lazy = new(() => new HtmlHelper());
+    public static HtmlHelper Instance => _lazy.Value;
 
     public string[] AllTags { get; }
     public string[] SelfClosingTags { get; }
-    public List<string> MessagList { get; } = new List<string>();
+    public List<string> MessageList { get; } = new List<string>();
 
     private HtmlHelper()
     {
-        MessagList.Add("מתחיל טעינת תגיות");
+        MessageList.Add("מתחיל טעינת תגיות");
 
         AllTags = LoadTags("HtmlTags.json");
-        MessagList.Add($"נטענו {AllTags.Length} תגיות");
+        MessageList.Add($"נטענו {AllTags.Length} תגיות");
 
         SelfClosingTags = LoadTags("HtmlVoidTags.json");
-        MessagList.Add($"נטענו {SelfClosingTags.Length} תגיות ללא סגירה");
+        MessageList.Add($"נטענו {SelfClosingTags.Length} תגיות ללא סגירה");
 
-        MessagList.Add("הטעינה הסתיימה");
+        MessageList.Add("הטעינה הסתיימה");
     }
 
     private string[] LoadTags(string fileName)
@@ -31,11 +32,19 @@ public class HtmlHelper
 
         if (!File.Exists(path))
         {
-            MessagList.Add($"שגיאה: הקובץ {fileName} לא נמצא");
+            MessageList.Add($"שגיאה: הקובץ {fileName} לא נמצא");
             return Array.Empty<string>();
         }
 
         var json = File.ReadAllText(path);
-        return JsonSerializer.Deserialize<string[]>(json) ?? Array.Empty<string>();
+        var tags = JsonSerializer.Deserialize<string[]>(json) ?? Array.Empty<string>();
+
+        return tags.Select(t => t.Trim()).Where(t => t.Length > 0).ToArray();
     }
+
+    public bool IsTag(string name) =>
+        AllTags.Contains(name, StringComparer.OrdinalIgnoreCase);
+
+    public bool IsSelfClosing(string name) =>
+        SelfClosingTags.Contains(name, StringComparer.OrdinalIgnoreCase);
 }

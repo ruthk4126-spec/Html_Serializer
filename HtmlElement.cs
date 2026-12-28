@@ -7,7 +7,10 @@ public class HtmlElement
 {
     public string Id { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
-    public List<string> Attributes { get; set; } = new List<string>();
+
+    // מפתח -> ערך. השוואה לא תלוית רישיות בשמות מאפיינים
+    public Dictionary<string, string> Attributes { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
     public List<string> Classes { get; set; } = new List<string>();
     public string InnerHtml { get; set; } = string.Empty;
 
@@ -41,10 +44,12 @@ public class HtmlElement
             child.Parent = null;
     }
 
+    // צאצאים בלבד (לא כולל this) - BFS עם תור, ללא רקורסיה
     public IEnumerable<HtmlElement> Descendants()
     {
         var queue = new Queue<HtmlElement>();
-        queue.Enqueue(this);
+        foreach (var child in Children)
+            queue.Enqueue(child);
 
         while (queue.Count > 0)
         {
@@ -55,18 +60,29 @@ public class HtmlElement
                 queue.Enqueue(child);
         }
     }
+
+    public IEnumerable<HtmlElement> Ancestors()
+    {
+        var current = Parent;
+        while (current != null)
+        {
+            yield return current;
+            current = current.Parent;
+        }
+    }
+
     public List<HtmlElement> FindBySelector(Selector selector)
     {
         var results = new HashSet<HtmlElement>();
-        FindBySelectorRecursive(this, selector, results);
+        if (selector != null)
+            FindBySelectorRecursive(this, selector, results);
         return results.ToList();
     }
 
     private static void FindBySelectorRecursive(HtmlElement element, Selector selector, HashSet<HtmlElement> results)
     {
-        var descendants = element.Descendants().ToList();
-
-        var matched = descendants.Where(e => selector.IsMatch(e)).ToList();
+        // צאצאים בלבד - לא כולל האלמנט עצמו
+        var matched = element.Descendants().Where(selector.IsMatch).ToList();
 
         if (selector.Child == null)
         {
@@ -78,15 +94,6 @@ public class HtmlElement
         foreach (var m in matched)
             FindBySelectorRecursive(m, selector.Child, results);
     }
-    public IEnumerable<HtmlElement> Ancestors()
-    {
-        var current = Parent;
-        while (current != null)
-        {
-            yield return current;
-            current = current.Parent;
-        }
-    }
 
     public void AddClass(string className)
     {
@@ -97,7 +104,7 @@ public class HtmlElement
     public void AddAttribute(string key, string value)
     {
         if (string.IsNullOrWhiteSpace(key)) return;
-        Attributes.Add($"{key}=\"{value}\"");
+        Attributes[key] = value;
     }
 
     public override string ToString()
@@ -112,9 +119,10 @@ public class HtmlElement
             sb.Append($" class=\"{string.Join(" ", Classes)}\"");
 
         foreach (var attr in Attributes)
-            sb.Append(' ').Append(attr);
+            sb.Append($" {attr.Key}=\"{attr.Value}\"");
 
-        if (Children.Count == 0 && string.IsNullOrEmpty(InnerHtml))
+        // self-closing רק אם זו תגית void אמיתית
+        if (HtmlHelper.Instance.IsSelfClosing(Name))
         {
             sb.Append(" />");
             return sb.ToString();

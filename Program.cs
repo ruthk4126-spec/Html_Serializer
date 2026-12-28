@@ -4,8 +4,15 @@
 var html = await Load("https://example.com");
 
 // ==== פיצול לחלקים ====
-var cleanHtml = new Regex("\\s+").Replace(html, " ");
-var htmlLines = new Regex("<(.*?)>").Split(cleanHtml).Where(s => s.Length > 0);
+var cleanHtml = new Regex(@"\s+").Replace(html, " ");
+
+// הסרת תוכן script/style לפני הפיצול - אחרת '<' שבתוכם שובר את המבנה
+cleanHtml = Regex.Replace(cleanHtml, @"<script\b[^>]*>.*?</script>", "<script></script>",
+    RegexOptions.IgnoreCase | RegexOptions.Singleline);
+cleanHtml = Regex.Replace(cleanHtml, @"<style\b[^>]*>.*?</style>", "<style></style>",
+    RegexOptions.IgnoreCase | RegexOptions.Singleline);
+
+var htmlLines = new Regex("<(.*?)>").Split(cleanHtml).Where(s => s.Length > 0).ToList();
 
 var helper = HtmlHelper.Instance;
 
@@ -16,25 +23,31 @@ var current = root;
 foreach (var line in htmlLines)
 {
     var trimmed = line.Trim();
+    if (trimmed.Length == 0) continue;
 
-    // דילוג על ריק ועל <!doctype>
-    if (trimmed.Length == 0 || trimmed.StartsWith("!")) continue;
+    // הצהרות: <!doctype>, <?xml ... ?>
+    if (trimmed.StartsWith("!") || trimmed.StartsWith("?")) continue;
 
     // סוף ה-HTML
-    if (trimmed == "/html") break;
+    if (trimmed.Equals("/html", StringComparison.OrdinalIgnoreCase)) break;
 
-    // תגית סגירה — חוזרים להורה
+    // תגית סגירה
     if (trimmed.StartsWith("/"))
     {
+        var closingName = trimmed.Substring(1).Trim();
+
+        // תגית סגירה של void - מתעלמים
+        if (helper.IsSelfClosing(closingName)) continue;
+
         current = current.Parent ?? root;
         continue;
     }
 
     // שם התגית = המילה הראשונה
-    var tagName = trimmed.Split(' ')[0];
+    var tagName = trimmed.Split(' ')[0].TrimEnd('/');
 
-    // לא תגית מוכרת — טקסט פנימי
-    if (!helper.AllTags.Contains(tagName))
+    // לא תגית מוכרת - טקסט פנימי
+    if (!helper.IsTag(tagName))
     {
         current.InnerHtml += trimmed;
         continue;
@@ -44,38 +57,44 @@ foreach (var line in htmlLines)
     var element = new HtmlElement { Name = tagName };
 
     var rest = trimmed.Substring(tagName.Length).Trim();
-    var attrMatches = new Regex("([^\\s=]+)=(?:\"([^\"]*)\"|([^\\s>]*))").Matches(rest);
+    var attrMatches = new Regex("([^\\s=/>]+)(?:\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s>]*)))?")
+        .Matches(rest);
 
     foreach (Match m in attrMatches)
     {
         var key = m.Groups[1].Value;
-        var value = m.Groups[2].Success ? m.Groups[2].Value : m.Groups[3].Value;
+        var value = m.Groups[2].Success ? m.Groups[2].Value
+                  : m.Groups[3].Success ? m.Groups[3].Value
+                  : m.Groups[4].Success ? m.Groups[4].Value
+                  : string.Empty;
 
-        if (key == "id")
+        if (key.Equals("id", StringComparison.OrdinalIgnoreCase))
             element.Id = value;
-        else if (key == "class")
+        else if (key.Equals("class", StringComparison.OrdinalIgnoreCase))
             element.Classes.AddRange(value.Split(' ', StringSplitOptions.RemoveEmptyEntries));
         else
-            element.Attributes.Add($"{key}=\"{value}\"");
+            element.Attributes[key] = value;
     }
 
     current.AddChild(element);
 
-    // תגית שסוגרת את עצמה — לא נכנסים פנימה
-    var isSelfClosing = helper.SelfClosingTags.Contains(tagName)
-                        || trimmed.TrimEnd().EndsWith("/");
+    // תגית שסוגרת את עצמה
+    if (helper.IsSelfClosing(tagName) || trimmed.EndsWith("/"))
+        continue;
 
-    if (!isSelfClosing)
-        current = element;
+    current = element;
 }
+
 Console.WriteLine(root.ToString());
 
-var tests = new[] { "p", "body p", "html body p", "div" };
+// ==== בדיקות ====
+var tests = new[] { "p", "body p", "html body p", "div", "div p", "#main", ".class-name" };
 foreach (var q in tests)
 {
-    var r = root.FindBySelector(Selector.Parse(q).Child);
-    Console.WriteLine($"{q,-15} → {r.Count}");
+    var r = root.FindBySelector(Selector.Parse(q));
+    Console.WriteLine($"{q,-20} → {r.Count}");
 }
+
 Console.ReadLine();
 
 async Task<string> Load(string url)
